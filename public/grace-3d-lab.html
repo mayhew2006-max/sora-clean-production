@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src http:; form-action 'none'; base-uri 'none'">
+<title>Grace 3D Lab — Connection test</title><style>
+*{box-sizing:border-box}body{margin:0;background:#101913;color:#f1f3ed;font:16px/1.5 system-ui,sans-serif}main{max-width:520px;margin:auto;padding:28px 20px}h1{font-size:32px;margin:0;color:#e2c37b}h2{font-size:18px;margin:0 0 12px}p{color:#c0cec4}section{background:#1a2920;border:1px solid #405548;border-radius:14px;padding:18px;margin:18px 0}label{display:block;font-weight:600;margin:12px 0 5px}input,button{width:100%;font:inherit;padding:13px;border-radius:8px}input{background:#101913;color:white;border:1px solid #526358}button{margin-top:18px;background:#dfc17a;color:#18231b;border:0;font-weight:700;cursor:pointer}button:disabled{opacity:.5}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#dce8dd;margin:0}small{color:#b8c6ba}strong{color:#ead28d} .tag{font-size:12px;letter-spacing:1px;color:#b8c6ba}
+</style></head><body><main><div class="tag">GRACE 3D / LAB 01</div><h1>Connect to your AD5X</h1><p>Read-only experiment. No slicing, heating, file uploads or print commands.</p><section>
+<h2>Printer credentials</h2><small>Use your home Wi-Fi and the printer's current LAN-only mode details. Enter them here, not in chat. Nothing is saved or sent to our hosting server.</small>
+<label for="ip">Printer IP address</label><input id="ip" placeholder="192.168.1.100" inputmode="decimal" autocomplete="off">
+<label for="serial">Printer serial number (SN)</label><input id="serial" placeholder="Serial number from printer info" autocomplete="off" autocapitalize="off" spellcheck="false">
+<label for="code">Printer ID / check code</label><input id="code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+<button id="test" type="button">Test connection</button></section>
+<section><h2>Result</h2><pre id="result" role="status" aria-live="polite">Not tested yet.</pre></section>
+<p><small>If Chrome asks to access devices on your local network, allow it for this test. A browser network error can mean CORS, permission, Wi-Fi isolation or firmware restrictions; it does not establish that the printer is broken. The app does not bypass browser security. You can restore cloud mode after testing.</small></p></main>
+<script>
+const el=id=>document.getElementById(id);
+function validPrivate(ip){const p=ip.split('.');if(p.length!==4||p.some(x=>!/^(0|[1-9][0-9]{0,2})$/.test(x)||Number(x)>255))return false;const [a,b]=p.map(Number);return a===10||(a===172&&b>=16&&b<=31)||(a===192&&b===168);}
+el('test').addEventListener('click',async()=>{
+const ip=el('ip').value.trim(),serialNumber=el('serial').value.trim(),checkCode=el('code').value.trim(),out=el('result');
+if(!validPrivate(ip)||!serialNumber||!checkCode){out.textContent='Enter a valid private IPv4 address, serial number and check code.';return;}
+el('test').disabled=true;out.textContent='Requesting printer status on port 8898…';
+const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),12000);
+try{
+const response=await fetch('http://'+ip+':8898/detail',{method:'POST',mode:'cors',headers:{'Content-Type':'application/json'},body:JSON.stringify({serialNumber,checkCode}),signal:controller.signal,credentials:'omit',cache:'no-store',redirect:'error'});
+if(!response.ok){out.textContent='Printer HTTP response: '+response.status;return;}
+const data=await response.json();
+if(data.code!==0){out.textContent='Printer replied, but rejected the request (code '+String(data.code)+'). Check the serial number and pairing code on the printer.';return;}
+if(!data.detail||typeof data.detail!=='object'){out.textContent='Printer reported success but no usable status. API response needs inspection.';return;}
+const d=data.detail;
+const value=(v)=>typeof v==='number'||typeof v==='string'?String(v):'Not reported';
+out.textContent=['CONNECTED — authenticated read-only response','Status: '+value(d.status),'Firmware: '+value(d.firmwareVersion),'Nozzle: '+value(d.rightTemp)+' °C','Bed: '+value(d.platTemp)+' °C','Printer product ID: '+value(d.pid)].join('\n');
+}catch(e){out.textContent=e.name==='AbortError'?'No readable response within 12 seconds. Check local connectivity and browser permissions.':'Browser could not read the printer response. Possible CORS, local-network permission, unreachable device, or firmware restrictions.';}
+finally{clearTimeout(timeout);el('test').disabled=false;el('code').value='';}
+});
+</script></body></html>
